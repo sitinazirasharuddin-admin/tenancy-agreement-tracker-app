@@ -6,6 +6,34 @@ import { scanServiceError } from "@/lib/data/scan-errors";
 export const maxDuration = 60;
 export const runtime = "nodejs";
 
+// Administrator-only connectivity check using a fixed, non-confidential prompt.
+export async function GET() {
+  const reply = (body: Record<string,unknown>, status=200) => NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
+  const db=await createClient();
+  const {data:{user},error}=await db.auth.getUser();
+  if(error || !user) return reply({error:"Sign in first."},401);
+  if(user.app_metadata.must_change_password) return reply({error:"Change your password first."},403);
+  const {data:members,error:memberError}=await db.from("team_members").select("team_id").eq("user_id",user.id).eq("role","admin");
+  if(memberError || !members?.length) return reply({error:"Administrator access required."},403);
+  const key=(process.env.OPENROUTER_API_KEY || process.env.Open_router_key)?.trim();
+  if(!key) return reply({ready:false,reason:"missing_ai_key"},503);
+  try {
+    const auth=await fetch("https://openrouter.ai/api/v1/auth/key",{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(10000),cache:"no-store"});
+    if(!auth.ok) return reply({ready:false,stage:"credential",status:auth.status,error:scanServiceError(auth.status)},503);
+    const check=await fetch("https://openrouter.ai/api/v1/chat/completions",{
+      method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(30000),
+      body:JSON.stringify({model:process.env.TENANCY_SCAN_MODEL || "anthropic/claude-sonnet-4.5",max_tokens:16,provider:{data_collection:"deny",zdr:true},messages:[{role:"user",content:"Reply with OK only. This is a connectivity test."}]})
+    });
+    if(!check.ok) {
+      const body=await check.json().catch(()=>({}));
+      const message=String(body.error?.message || "").toLowerCase();
+      const reason=/data policy|privacy|guardrail|zdr/.test(message)?"privacy_routing":/model/.test(message)?"model_configuration":"provider_rejected";
+      return reply({ready:false,stage:"model",status:check.status,reason,error:scanServiceError(check.status)},503);
+    }
+    return reply({ready:true});
+  } catch {return reply({ready:false,reason:"connection_timeout"},503);}
+}
+
 export async function POST(request: NextRequest) {
   const fail = (error: string, status: number) => NextResponse.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
   if (request.headers.get("origin") !== request.nextUrl.origin) return fail("Invalid request origin.", 403);
