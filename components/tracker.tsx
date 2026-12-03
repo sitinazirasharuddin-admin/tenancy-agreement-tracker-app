@@ -856,7 +856,7 @@ export default function Tracker({
                 </button>
               )}
               {teamId && !current && ["Dashboard", "Agreements"].includes(section) && !loading && !error && (
-                <AgreementPaste onDraft={(draft) => {
+                <AgreementPaste properties={store.properties.map(p => text(p.name))} onDraft={(draft) => {
                   const { property_name, ...values } = draft;
                   const matches = store.properties.filter(p => text(p.name).trim().toLowerCase() === text(property_name).trim().toLowerCase());
                   edit("tenancy_agreements", { ...values, property_id: matches.length === 1 ? matches[0].id : "", notes: property_name ? `Document property: ${property_name}. Imported from pasted Word text; verify before saving.` : "Imported from pasted Word text; verify before saving." });

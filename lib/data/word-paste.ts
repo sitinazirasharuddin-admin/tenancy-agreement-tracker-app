@@ -52,11 +52,68 @@ function amount(value:string):number|null {
   return Number.isFinite(n) && n>=0 && n<=9999999999.99?n:null;
 }
 
-export function parseWordPaste(text:string) {
+export function parseWordPaste(text:string, properties:string[] = []) {
   const candidates=new Map<PasteKey,Array<{value:string|number;source:string}>>();
   const warnings=new Set<string>();
+  const add=(key:PasteKey,value:string|number|null,source:string)=>{
+    if(value!==null && String(value).trim() && String(value).length<=300) candidates.set(key,[...(candidates.get(key)??[]),{value,source:source.slice(0,600)}]);
+  };
+  // Word tables lose their visual grid when pasted. Keep section boundaries so
+  // deposits, bank details and the optional renewal term cannot become rent/dates.
+  const flat=text.replace(/\u00a0/g," ").replace(/\s+/g," ").trim();
+  const markers=[...flat.matchAll(/\bSection\s+(\d{1,2})\b/gi)];
+  const sections=new Map<number,string>();
+  for(let i=0;i<markers.length;i++) {
+    const n=Number(markers[i][1]);
+    const body=flat.slice(markers[i].index!+markers[i][0].length,markers[i+1]?.index??flat.length).trim();
+    // Duplicate schedules are ambiguous; don't silently replace earlier details.
+    if(sections.has(n)) {warnings.add("Multiple schedules found. Paste one agreement schedule at a time.");return {draft:{},sources:{},warnings:[...warnings]};}
+    sections.set(n,body);
+  }
+  const tenant=sections.get(2)??"", premises=sections.get(3)??"", rental=sections.get(4)??"";
+  const schedule=/name and address of (?:the )?tenant/i.test(tenant) && /description of (?:the )?demised premises/i.test(premises);
+  if(schedule) {
+    const name=tenant.match(/\bName\s*[:：]\s*(.+?)(?=\s+(?:NRIC|IC|Passport|Registration|Company No\.?|Address)\b|$)/i);
+    if(name)add("tenant_name",name[1].trim(),`Tenant name: ${name[1].trim()}`);
+    const address=premises.replace(/^description of (?:the )?demised premises\s*[:：]?\s*/i,"").split(/lettable area/i)[0].trim();
+    const unit=address.match(/^(?:Apartment|Unit|Suite|Lot)\s+([a-z0-9][a-z0-9 /&-]*?)(?=,|\s+(?:at|in)\s)/i);
+    if(unit)add("unit_number",unit[1].trim(),address);
+    // Match explicit portfolio names first; one known address alias is supported.
+    const known=properties.filter(p=>address.toLowerCase().includes(p.toLowerCase()) || (p.toLowerCase()==="the stories of taman tunku" && /\btaman tunku\b/i.test(address)));
+    if(known.length===1) {
+      add("property_name",known[0],address);
+      if(!address.toLowerCase().includes(known[0].toLowerCase()))warnings.add("Property matched from the Taman Tunku address. Confirm the selected property before saving.");
+    } else if(!known.length && unit) {
+      const location=address.slice(unit[0].length).replace(/^\s*,\s*/,"").split(",")[0].trim();
+      if(location && !/\d{5}/.test(location))add("property_name",location,address);
+    } else if(known.length>1) warnings.add("More than one property matches the premises. Choose the property manually.");
+    const area=premises.match(/lettable area\s*[:：]?\s*(?:approximately\s*)?([\d,]+(?:\.\d+)?)\s*(?:sq\.?\s*ft|ft2|ft²|square feet)\b/i);
+    if(area)add("total_square_feet",amount(area[1]),area[0]);
+    const dateToken="(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.]\\d{1,2}[/.]\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]+\\s+\\d{4})";
+    const range=new RegExp(`(${dateToken})\\s*(?:[–—-]|to)\\s*(${dateToken})`,"i");
+    const term=sections.get(8)??"";
+    const termDates=/^tenancy term\b/i.test(term)?term.match(range):null;
+    if(termDates) {add("commencement_date",date(termDates[1]),termDates[0]);add("expiry_date",date(termDates[2]),termDates[0]);}
+    const start=(sections.get(9)??"").match(new RegExp(`^tenancy commencement date\\s*[:：]?\\s*(${dateToken})`,"i"));
+    if(start)add("commencement_date",date(start[1]),start[0]);
+    // Only accept the observed Year | Term | Area(ft2) | Monthly Rental(RM) table.
+    const table=rental.match(/Year\s+Tenancy Term\s+Lettable Area\s*\(\s*(?:ft2|ft²|sq\.?\s*ft)\s*\)\s+Monthly Rental\s*\(RM\)\s+(.+?)(?=\(The Monthly|Monthly Rental Payment|\bb\)|$)/i);
+    if(table) {
+      const number="(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?";
+      const rows=[...table[1].matchAll(new RegExp(`(?:^|\\s)([123])\\s+(${dateToken})\\s*(?:[–—-]|to)\\s*(${dateToken})\\s+(${number})\\s+(?:RM\\s*)?(${number})(?=\\s|$)`,"gi"))];
+      for(const row of rows) {
+        const key:PasteKey=row[1]==="1"?"monthly_rental":row[1]==="2"?"monthly_rental_year_2":"monthly_rental_year_3";
+        add(key,amount(row[5]),`Year ${row[1]} monthly rental (RM): ${row[5]}`);
+        add("total_square_feet",amount(row[4]),`Rental table area (sq ft): ${row[4]}`);
+      }
+      if(!termDates && rows.length) {
+        add("commencement_date",date(rows[0][2]),rows[0][0]);
+        add("expiry_date",date(rows[rows.length-1][3]),rows[rows.length-1][0]);
+      }
+    }
+  }
   const lines=text.replace(/\r\n?/g,"\n").replace(/\u00a0/g," ").split("\n").map(v=>v.trim()).filter(Boolean);
-  for(let i=0;i<lines.length;i++) {
+  for(let i=0;!schedule && i<lines.length;i++) {
     for(const {key,re} of matchers) {
       const match=lines[i].match(re); if(!match)continue;
       let raw=match[2]?.trim() || "";
