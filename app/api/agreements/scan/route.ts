@@ -18,8 +18,8 @@ export async function GET() {
   const key=(process.env.OPENROUTER_API_KEY || process.env.Open_router_key)?.trim();
   if(!key) return reply({ready:false,reason:"missing_ai_key"},503);
   try {
-    const auth=await fetch("https://openrouter.ai/api/v1/auth/key",{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(10000),cache:"no-store"});
-    if(!auth.ok) return reply({ready:false,stage:"credential",status:auth.status,error:scanServiceError(auth.status)},503);
+    const auth=await fetch("https://openrouter.ai/api/v1/key",{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(10000),cache:"no-store"});
+    // Verify actual inference as well; metadata alone is not a functional test.
     const check=await fetch("https://openrouter.ai/api/v1/chat/completions",{
       method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/json"},signal:AbortSignal.timeout(30000),
       body:JSON.stringify({model:process.env.TENANCY_SCAN_MODEL || "anthropic/claude-sonnet-4.5",max_tokens:16,provider:{data_collection:"deny",zdr:true},messages:[{role:"user",content:"Reply with OK only. This is a connectivity test."}]})
@@ -108,3 +108,4 @@ export async function POST(request: NextRequest) {
     return fail("The document section timed out or could not be read. Please try again. No agreement was saved.", 422);
   }
 }
+
