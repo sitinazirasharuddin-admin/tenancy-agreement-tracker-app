@@ -17,6 +17,8 @@ export async function GET() {
   if(memberError || !members?.length) return reply({error:"Administrator access required."},403);
   const key=(process.env.OPENROUTER_API_KEY || process.env.Open_router_key)?.trim();
   if(!key) return reply({ready:false,reason:"missing_ai_key"},503);
+  const keyFormat = key.startsWith("sk-or-v1-") ? "openrouter" : "unexpected";
+  const keyHasWhitespace = /\s/.test(key);
   try {
     const auth=await fetch("https://openrouter.ai/api/v1/key",{headers:{Authorization:`Bearer ${key}`},signal:AbortSignal.timeout(10000),cache:"no-store"});
     // Verify actual inference as well; metadata alone is not a functional test.
@@ -28,7 +30,7 @@ export async function GET() {
       const body=await check.json().catch(()=>({}));
       const message=String(body.error?.message || "").toLowerCase();
       const reason=/data policy|privacy|guardrail|zdr/.test(message)?"privacy_routing":/model/.test(message)?"model_configuration":"provider_rejected";
-      return reply({ready:false,stage:"model",status:check.status,reason,error:scanServiceError(check.status)},503);
+      return reply({ready:false,stage:"model",credentialStatus:auth.status,keyFormat,keyHasWhitespace,status:check.status,reason,error:scanServiceError(check.status)},503);
     }
     return reply({ready:true});
   } catch {return reply({ready:false,reason:"connection_timeout"},503);}
@@ -108,4 +110,5 @@ export async function POST(request: NextRequest) {
     return fail("The document section timed out or could not be read. Please try again. No agreement was saved.", 422);
   }
 }
+
 
