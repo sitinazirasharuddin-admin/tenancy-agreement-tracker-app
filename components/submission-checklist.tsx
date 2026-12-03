@@ -19,7 +19,7 @@ export default function SubmissionChecklist({
   const [state, setState] = useState("all");
   const tenantName = (ta: Row) => {
     const tenant = store.tenants.find((t) => t.id === ta.tenant_id);
-    return text(tenant?.company_name || tenant?.name || "Missing tenant");
+    return text(tenant?.company_name || tenant?.name || "Tenant not entered");
   };
   const pending = store.tenancy_agreements.filter(
     (ta) => !ta.submission_completed,
@@ -47,7 +47,7 @@ export default function SubmissionChecklist({
           <option value="">All agreements</option>
           {store.tenancy_agreements.map((ta) => (
             <option key={ta.id} value={ta.id}>
-              {text(ta.ta_reference)} · {tenantName(ta)}
+              {tenantName(ta)}
             </option>
           ))}
         </select>
@@ -77,9 +77,8 @@ export default function SubmissionChecklist({
             <div className="submission-heading">
               <div>
                 <button className="link" onClick={() => onOpen(ta.id)}>
-                  {text(ta.ta_reference)}
+                  {tenantName(ta)}
                 </button>
-                <h3>{tenantName(ta)}</h3>
                 <p className="muted">
                   {text(
                     store.properties.find((p) => p.id === ta.property_id)?.name,
@@ -99,7 +98,7 @@ export default function SubmissionChecklist({
                   type="checkbox"
                   checked={!!ta.submission_completed}
                   disabled={busy}
-                  aria-label={`Submission completed for ${text(ta.ta_reference)}`}
+                  aria-label={`Submission completed for ${tenantName(ta)}`}
                   onChange={(e) => onToggle(ta.id, e.target.checked)}
                 />
                 <span>Submission completed</span>

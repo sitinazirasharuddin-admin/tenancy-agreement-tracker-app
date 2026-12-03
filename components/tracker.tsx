@@ -179,7 +179,7 @@ export default function Tracker({
     store[table].find((row) => row.id === id);
   const tenantName = (ta: Row) => {
     const t = find("tenants", ta.tenant_id);
-    return text(t?.company_name || t?.name || "Missing tenant");
+    return text(t?.company_name || t?.name || "Tenant not entered");
   };
   const openActions = (id: unknown) =>
     store.outstanding_actions.filter((a) => a.ta_id === id && !a.completed);
@@ -352,7 +352,7 @@ export default function Tracker({
         key: "ta_id",
         title: "Agreement",
         required: true,
-        options: references("tenancy_agreements", (r) => text(r.ta_reference)),
+        options: references("tenancy_agreements", (r) => tenantName(r)),
       },
       {
         key: "action_type",
@@ -510,7 +510,7 @@ export default function Tracker({
                     className="link"
                     onClick={() => setSelected(text(a.ta_id))}
                   >
-                    {text(ta?.ta_reference)}
+                    {ta ? tenantName(ta) : "Tenant not entered"}
                   </button>{" "}
                   · {text(a.due_date || "No due date")} · {label(a.priority)}{" "}
                   priority · {a.completed ? "Completed" : `Urgency ${score}`}
@@ -560,7 +560,7 @@ export default function Tracker({
         <div className="filters">
           <input
             aria-label="Search agreements"
-            placeholder="Search reference or tenant…"
+            placeholder="Search tenant…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -626,10 +626,9 @@ export default function Tracker({
                 className="agreement-photo"
               />
               <div className="card-top">
-                <strong>{text(ta.ta_reference)}</strong>
+                <strong>{tenantName(ta)}</strong>
                 <span className={`badge ${ta.status}`}>{label(ta.status)}</span>
               </div>
-              <h3>{tenantName(ta)}</h3>
               <p>
                 {text(find("properties", ta.property_id)?.name)} · Unit{" "}
                 {text(find("units", ta.unit_id)?.unit_number)}
@@ -665,7 +664,7 @@ export default function Tracker({
           <table>
             <thead>
               <tr>
-                <th>Agreement / tenant</th>
+                <th>Tenant</th>
                 <th>Property / unit</th>
                 <th>Status</th>
                 <th>Stamping submission date</th>
@@ -682,9 +681,8 @@ export default function Tracker({
                       className="reference"
                       onClick={() => setSelected(ta.id)}
                     >
-                      {text(ta.ta_reference)}
+                      {tenantName(ta)}
                     </button>
-                    <small>{tenantName(ta)}</small>
                   </td>
                   <td>
                     {text(find("properties", ta.property_id)?.name)}
@@ -806,7 +804,7 @@ export default function Tracker({
           <span>
             Workspace{" "}
             <span className="muted">
-              / {current ? current.ta_reference : section}
+              / {current ? tenantName(current) : section}
             </span>
           </span>
           <span className="demo-tag">
@@ -824,7 +822,7 @@ export default function Tracker({
               <p className="eyebrow">LEASING OPERATIONS</p>
               <h1>
                 {current
-                  ? text(current.ta_reference)
+                  ? tenantName(current)
                   : section === "Dashboard"
                     ? "Your agreements, at a glance."
                     : section}

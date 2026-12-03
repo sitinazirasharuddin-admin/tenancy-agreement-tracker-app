@@ -26,16 +26,15 @@ export default function PropertyFolders({
   );
   const tenantName = (ta: Row) => {
     const tenant = store.tenants.find((t) => t.id === ta.tenant_id);
-    return text(tenant?.company_name || tenant?.name || "Missing tenant");
+    return text(tenant?.company_name || tenant?.name || "Tenant not entered");
   };
   const tenantList = (rows: Row[]) =>
     rows.length ? (
       <div className="property-tenant-list">
         {rows.map((ta) => (
           <div className="property-tenant" key={ta.id}>
-            <strong>{tenantName(ta)}</strong>
             <button className="link" onClick={() => onOpenAgreement(ta.id)}>
-              {text(ta.ta_reference)} →
+              {tenantName(ta)} →
             </button>
             <span className={`badge ${ta.status}`}>{label(ta.status)}</span>
           </div>
