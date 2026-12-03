@@ -10,4 +10,5 @@
 .results dt { font-size:13px; color:#715777; }
 .results dd { margin:4px 0 0; overflow-wrap:anywhere; }
 .results small { display:block; margin-top:6px; color:#715777; }
+.pasteText { display:block; width:100%; box-sizing:border-box; margin:12px 0; padding:14px; border:1px solid #e4c5ef; border-radius:14px; resize:vertical; min-height:180px; color:#30213d; background:white; font:inherit; }
 @media(max-width:600px) { .dialog { padding:16px; } .heading h2 { font-size:21px; } }
