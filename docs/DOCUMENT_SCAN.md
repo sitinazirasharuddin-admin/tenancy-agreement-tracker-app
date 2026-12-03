@@ -19,3 +19,5 @@ Only agreement reference, tenant/property/unit, monthly MYR rental for years 1-3
 `node scripts/copy-pdf-assets.mjs` copies version-matched worker/fonts/CMaps/WASM from the installed pdfjs-dist to public/pdfjs. These generated assets are ignored by Git and prepared during the build script; no external CDN receives document data.
 
 Run `node --test tests/scan.test.mjs tests/workflow.test.mjs` and the production build. Local rendering validation on the supplied 56,089,087-byte, 48-page scanned PDF completed all 48 pages in 16 batches; largest combined image payload 1,837,056 bytes. This verifies preparation, not AI extraction accuracy or production browser behavior. Keep P&C source documents, previews and extracted content out of Git. Live AI verification remains separate.
+
+AI service failures now distinguish rejected credentials (AI-401), credits/key budgets (AI-402), access restrictions (AI-403), missing compatible model/privacy routing (AI-404), rate limits (AI-429), invalid request sections and temporary provider failures. Server logs include only the upstream status, never raw provider response bodies, credentials or document content.

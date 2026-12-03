@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { MAX_SCAN_BYTES, scanFields, scanMime, scanSchema } from "@/lib/data/scan";
+import { scanServiceError } from "@/lib/data/scan-errors";
 
 export const maxDuration = 60;
 export const runtime = "nodejs";
@@ -65,7 +66,10 @@ export async function POST(request: NextRequest) {
         ] }],
       }),
     });
-    if (!response.ok) return fail(response.status === 402 ? "Scanning credits are unavailable. Ask your administrator to check the AI account." : "The document reader is unavailable. Try again later or enter details manually.", 502);
+    if (!response.ok) {
+      console.warn("Document reader upstream rejection", {status:response.status});
+      return fail(scanServiceError(response.status), 502);
+    }
     const data = await response.json();
     const message = data.choices?.[0]?.message?.content;
     if (typeof message !== "string" || data.choices?.[0]?.finish_reason === "length") return fail("The scan was incomplete. Upload a clearer or shorter document.", 422);
