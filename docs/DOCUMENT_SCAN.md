@@ -1,0 +1,9 @@
+# Document scan
+
+Dashboard and Agreements offer Upload & scan TA for authenticated workspace members. One PDF/JPEG/PNG up to 3 MiB is sent only after explicit document-processing consent. The server checks the session, temporary-password gate, origin and team membership before processing. It validates the file signature, never fetches user-supplied URLs, and sends document bytes to OpenRouter with native PDF handling. No original file or extraction payload is logged or stored by this app.
+
+Server credential: OPENROUTER_API_KEY or the existing Open_router_key. Optional TENANCY_SCAN_MODEL overrides anthropic/claude-sonnet-4.5 and must support native PDF/image input. Routing requests data_collection=deny and zdr=true; provider/account privacy policies still apply. AI charges are billed to the configured account. Missing key, exhausted credits, unavailable compatible provider and timeout fail closed with manual entry available.
+
+Extracted values include source quotes, page references and uncertainty. A strict schema accepts only agreement reference, tenant/property/unit names, monthly MYR rental for years 1–3, explicit sq ft and explicit dates. Unknown/uncertain/unsupported values stay blank. Model text is untrusted and never executes tools. Staff review results before opening New TA, where all fields remain editable; existing manual agreement validation and team RLS govern the save. Workflow/payment defaults remain manual. No new tables or storage bucket are required. Property matching is exact and scoped to the loaded team; otherwise staff choose it. A scan never creates records automatically.
+
+Validation: node --test tests/scan.test.mjs; production build; synthetic PDF/image live extraction; review-to-form and existing manual save path. Do not use real P&C documents as test fixtures or commit them.

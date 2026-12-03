@@ -1,0 +1,13 @@
+.dialog { width: min(760px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; border: 1px solid #f1cdef; border-radius: 24px; padding: 24px; color: #30213d; background: #fffaff; }
+.dialog::backdrop { background: #25152d88; }
+.heading { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.dialog p { line-height:1.6; }
+.dialog input[type=file] { display:block; margin:12px 0; max-width:100%; }
+.dialog button { margin:12px 8px 0 0; }
+.check { display:flex; align-items:flex-start; gap:12px; line-height:1.5; margin:20px 0; }
+.check input { width:20px; height:20px; flex-shrink:0; margin-top:3px; }
+.results > div { padding:12px 0; border-bottom:1px solid #ecd9ee; }
+.results dt { font-size:13px; color:#715777; }
+.results dd { margin:4px 0 0; overflow-wrap:anywhere; }
+.results small { display:block; margin-top:6px; color:#715777; }
+@media(max-width:600px) { .dialog { padding:16px; } .heading h2 { font-size:21px; } }

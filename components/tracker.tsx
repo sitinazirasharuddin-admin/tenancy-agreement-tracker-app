@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
+import AgreementScan from "./agreement-scan";
 import SubmissionChecklist from "./submission-checklist";
 import PropertyFolders from "./property-folders";
 import {
@@ -852,6 +853,13 @@ export default function Tracker({
                 <button onClick={exportCSV} disabled={loading || !!error}>
                   Export CSV ↗
                 </button>
+              )}
+              {teamId && !current && ["Dashboard", "Agreements"].includes(section) && !loading && !error && (
+                <AgreementScan teamId={teamId} onDraft={(draft) => {
+                  const { property_name, ...values } = draft;
+                  const matches = store.properties.filter(p => text(p.name).trim().toLowerCase() === text(property_name).trim().toLowerCase());
+                  edit("tenancy_agreements", { ...values, property_id: matches.length === 1 ? matches[0].id : "", notes: property_name ? `Document property: ${property_name}. Details imported from scan; reviewed before saving.` : "Details imported from scan; reviewed before saving." });
+                }} />
               )}
               {section !== "Actions" && (
                 <button
