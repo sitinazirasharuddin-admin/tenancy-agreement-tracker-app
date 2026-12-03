@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { prepareManualAgreement } from "./manual";
 import {
+  agreementDefaults,
   emptyStore,
   stampingDue,
   validateAgreement,
@@ -48,6 +49,7 @@ export async function saveRow(
   if (table === "tenancy_agreements") {
     // A stale edit form must not overwrite a separately saved submission tick.
     delete row.submission_completed;
+    Object.assign(row, agreementDefaults(row));
     validateAgreement(row, store);
     row.ta_reference = String(row.ta_reference).trim();
     row.stamping_due_date = stampingDue(
@@ -89,7 +91,7 @@ export async function saveManualAgreement(
 ) {
   // Reload scoped records so a retry reuses any tenant/unit created by a prior attempt.
   const store = await loadStore(teamId);
-  const plan = prepareManualAgreement(input, store);
+  const plan = prepareManualAgreement(agreementDefaults({ ...input, ta_reference: input.id ? input.ta_reference : null }), store);
   // Validate all agreement fields before creating its related records.
   validateAgreement(plan.row, plan.validationStore);
   if (plan.createTenant) {

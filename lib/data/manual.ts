@@ -8,14 +8,12 @@ const normalize = (value: unknown) =>
 export function prepareManualAgreement(input: Partial<Row>, store: Store) {
   const tenantName = String(input.tenant_name ?? "").trim();
   const unitNumber = String(input.unit_number ?? "").trim();
-  if (!tenantName) throw new Error("Enter the tenant name.");
-  if (!unitNumber) throw new Error("Enter the unit number.");
   const tenants = store.tenants.filter(
     (t) => normalize(t.company_name || t.name) === normalize(tenantName),
   );
   const units = store.units.filter(
     (u) =>
-      u.property_id === input.property_id &&
+      (u.property_id ?? null) === (input.property_id ?? null) &&
       normalize(u.unit_number) === normalize(unitNumber),
   );
   if (tenants.length > 1)
@@ -34,8 +32,8 @@ export function prepareManualAgreement(input: Partial<Row>, store: Store) {
   };
   const row: Partial<Row> = {
     ...input,
-    tenant_id: tenant.id,
-    unit_id: unit.id,
+    tenant_id: tenantName ? tenant.id : null,
+    unit_id: unitNumber ? unit.id : null,
   };
   delete row.tenant_name;
   delete row.unit_number;
@@ -43,12 +41,12 @@ export function prepareManualAgreement(input: Partial<Row>, store: Store) {
     row,
     tenant,
     unit,
-    createTenant: !tenants.length,
-    createUnit: !units.length,
+    createTenant: !!tenantName && !tenants.length,
+    createUnit: !!unitNumber && !units.length,
     validationStore: {
       ...store,
-      tenants: [...store.tenants, ...(tenants.length ? [] : [tenant])],
-      units: [...store.units, ...(units.length ? [] : [unit])],
+      tenants: [...store.tenants, ...(tenantName && !tenants.length ? [tenant] : [])],
+      units: [...store.units, ...(unitNumber && !units.length ? [unit] : [])],
     },
   };
 }

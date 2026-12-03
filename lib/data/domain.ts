@@ -133,13 +133,13 @@ export function validateAgreement(row: Partial<Row>, store: Store) {
     )
   )
     throw new Error("This agreement reference already exists.");
-  if (!store.tenants.some((t) => t.id === row.tenant_id))
+  if (row.tenant_id && !store.tenants.some((t) => t.id === row.tenant_id))
     throw new Error("Choose a tenant.");
-  if (!store.properties.some((p) => p.id === row.property_id))
+  if (row.property_id && !store.properties.some((p) => p.id === row.property_id))
     throw new Error("Choose a property.");
   if (
-    !store.units.some(
-      (u) => u.id === row.unit_id && u.property_id === row.property_id,
+    row.unit_id && !store.units.some(
+      (u) => u.id === row.unit_id && (u.property_id ?? null) === (row.property_id ?? null),
     )
   )
     throw new Error("Choose a unit belonging to this property.");
@@ -155,15 +155,14 @@ export function validateAgreement(row: Partial<Row>, store: Store) {
     (!Number.isFinite(Number(row.stamping_fee)) || Number(row.stamping_fee) < 0)
   )
     throw new Error("Stamping fee must be a non-negative amount.");
-  if (
-    row.status === "completed" &&
-    (!row.signing_date ||
-      !row.stamping_submission_date ||
-      row.stamping_fee === null ||
-      row.stamping_fee === "" ||
-      !["paid", "na"].includes(String(row.payment_status)))
-  )
-    throw new Error(
-      "Before completing, enter the signing date, stamping submission date and fee, and mark payment paid or N/A.",
-    );
+}
+
+export function agreementDefaults(input: Partial<Row>): Partial<Row> {
+  return {
+    ...input,
+    ta_reference: String(input.ta_reference ?? "").trim() || `TA-${crypto.randomUUID()}`,
+    status: input.status || "preparation",
+    payment_status: input.payment_status || "pending",
+    stamping_due_days: input.stamping_due_days ?? 14,
+  };
 }

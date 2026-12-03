@@ -29,15 +29,11 @@ test("manual tenant/unit entry reuses matches only within the selected property"
   assert.equal(fresh.createTenant, true);
   assert.equal(fresh.createUnit, true);
   assert.equal(fresh.unit.property_id, "p2");
-  assert.throws(
-    () => prepareManualAgreement({ tenant_name: " ", unit_number: "1" }, store),
-    /Enter the tenant/,
-  );
-  assert.throws(
-    () =>
-      prepareManualAgreement({ tenant_name: "Acme", unit_number: " " }, store),
-    /Enter the unit/,
-  );
+  const blank = prepareManualAgreement({}, store);
+  assert.equal(blank.row.tenant_id, null);
+  assert.equal(blank.row.unit_id, null);
+  assert.equal(blank.createTenant, false);
+  assert.equal(blank.createUnit, false);
   assert.throws(
     () =>
       prepareManualAgreement(

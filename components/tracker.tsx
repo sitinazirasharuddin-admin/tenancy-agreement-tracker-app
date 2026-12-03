@@ -190,7 +190,11 @@ export default function Tracker({
     setProperty(text(row.property_id));
     setSubmission(text(row.stamping_submission_date));
     setDueDays(text(row.stamping_due_days ?? 14));
-    setEditor({ table, row });
+    setEditor({ table, row: table === "tenancy_agreements" ? {
+      ...row,
+      tenant_name: row.tenant_name ?? text(find("tenants", row.tenant_id)?.company_name || find("tenants", row.tenant_id)?.name),
+      unit_number: row.unit_number ?? text(find("units", row.unit_id)?.unit_number),
+    } : row });
   }
   async function mutate(work: () => Promise<unknown>, message: string) {
     setBusy(true);
@@ -252,30 +256,23 @@ export default function Tracker({
   function fields(table: Table): Field[] {
     if (table === "tenancy_agreements")
       return [
-        { key: "ta_reference", title: "Agreement reference", required: true },
         {
-          key: editor?.row.id ? "tenant_id" : "tenant_name",
+          key: "tenant_name",
           title: "Tenant",
-          required: true,
-          options: editor?.row.id
-            ? references("tenants", (r) => text(r.company_name || r.name))
-            : undefined,
+          required: false,
+
         },
         {
           key: "property_id",
           title: "Property",
-          required: true,
+          required: false,
           options: references("properties", (r) => text(r.name)),
         },
         {
-          key: editor?.row.id ? "unit_id" : "unit_number",
+          key: "unit_number",
           title: "Unit",
-          required: true,
-          options: editor?.row.id
-            ? store.units
-                .filter((u) => u.property_id === property)
-                .map((u) => ({ value: u.id, title: text(u.unit_number) }))
-            : undefined,
+          required: false,
+
         },
         {
           key: "monthly_rental",
@@ -297,18 +294,18 @@ export default function Tracker({
           title: "Total area (sq ft)",
           type: "number",
         },
-        { key: "person_in_charge", title: "Person in charge", required: true },
+        { key: "person_in_charge", title: "Person in charge", required: false },
         {
           key: "status",
           title: "Status",
           options: options(statuses),
-          required: true,
+          required: false,
         },
         {
           key: "stamping_due_days",
           title: "Stamping calculation days",
           type: "number",
-          required: true,
+          required: false,
         },
         { key: "signing_date", title: "Signing date", type: "date" },
         { key: "commencement_date", title: "Commencement date", type: "date" },
@@ -323,7 +320,7 @@ export default function Tracker({
           key: "payment_status",
           title: "Payment status",
           options: options(["pending", "partial", "paid", "na"]),
-          required: true,
+          required: false,
         },
         { key: "notes", title: "Notes", type: "textarea" },
       ];
@@ -395,15 +392,6 @@ export default function Tracker({
       row[f.key] =
         value === "" ? null : f.type === "number" ? Number(value) : value;
     }
-    if (workflowTarget) {
-      const missing = missingWorkflowDetails(row, text(row.status));
-      if (missing.length) {
-        setFormError(
-          `Complete these details before saving: ${missing.map(label).join(", ")}.`,
-        );
-        return;
-      }
-    }
     if (
       editor.table === "tenancy_agreements" &&
       row.status === "completed" &&
@@ -424,7 +412,7 @@ export default function Tracker({
     setBusy(true);
     try {
       const saved =
-        editor.table === "tenancy_agreements" && !editor.row.id
+        editor.table === "tenancy_agreements"
           ? await saveManualAgreement(row, teamId)
           : await saveRow(editor.table, row, store, teamId);
       setStore(await loadStore(teamId));
@@ -1343,7 +1331,7 @@ export default function Tracker({
                         name={f.key}
                         required={
                           f.required ||
-                          !!(
+                          !!(editor.table !== "tenancy_agreements" &&
                             workflowTarget &&
                             missingWorkflowDetails(
                               editor.row,
@@ -1398,7 +1386,7 @@ export default function Tracker({
                         type={f.type || "text"}
                         required={
                           f.required ||
-                          !!(
+                          !!(editor.table !== "tenancy_agreements" &&
                             workflowTarget &&
                             missingWorkflowDetails(
                               editor.row,
@@ -1435,17 +1423,16 @@ export default function Tracker({
                   <p className="calculated wide">
                     Stamping due date:{" "}
                     <strong>
-                      {dueDays !== "" &&
-                      Number.isInteger(Number(dueDays)) &&
+                      {Number.isInteger(Number(dueDays)) &&
                       Number(dueDays) >= 0 &&
                       Number(dueDays) <= 3650
-                        ? stampingDue(submission, dueDays) ||
+                        ? stampingDue(submission, dueDays || 14) ||
                           "Set stamping submission date"
                         : "Enter valid calculation days"}
                     </strong>{" "}
                     <small>
                       Automatically calculated: stamping submission date +{" "}
-                      {dueDays || "…"} calendar days. Change Stamping
+                      {dueDays || "14"} calendar days. Change Stamping
                       calculation days for this agreement.
                     </small>
                   </p>
