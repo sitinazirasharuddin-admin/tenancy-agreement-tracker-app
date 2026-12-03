@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { MAX_SCAN_BYTES, scanDraft, scanFields, scanSchema, type ScanKey, type ScanResult } from "@/lib/data/scan";
+import { mergeScans, scanDraft, scanFields, scanSchema, type ScanKey, type ScanResult } from "@/lib/data/scan";
+import { documentParts } from "@/lib/data/scan-document";
 import styles from "./agreement-scan.module.css";
 
 export default function AgreementScan({ teamId, onDraft }: { teamId: string; onDraft: (draft: Record<string, string | number>) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [consent, setConsent] = useState(false);
@@ -12,19 +14,34 @@ export default function AgreementScan({ teamId, onDraft }: { teamId: string; onD
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResult | null>(null);
+  const [progress, setProgress] = useState("");
   useEffect(() => () => request.current?.abort(), []);
-  function close() { request.current?.abort(); dialog.current?.close(); setBusy(false); setFile(null); setResult(null); setConsent(false); setReviewed(false); setError(""); }
+  function close() { request.current?.abort(); dialog.current?.close(); if (input.current) input.current.value=""; setBusy(false); setFile(null); setResult(null); setConsent(false); setReviewed(false); setError(""); setProgress(""); }
   async function scan() {
     if (!file || !consent || busy) return;
-    if (file.size > MAX_SCAN_BYTES) { setError("Choose a file up to 3 MB. Export a compressed PDF or upload the relevant schedule pages."); return; }
+    if (!file.size) { setError("This file is empty. Choose a document with content."); return; }
     const controller = new AbortController(); request.current = controller;
     setBusy(true); setError(""); setResult(null); setReviewed(false);
-    const body = new FormData(); body.set("file", file); body.set("teamId", teamId); body.set("consent", "yes");
     try {
-      const response = await fetch("/api/agreements/scan", { method: "POST", body, signal: controller.signal });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Scan failed. Please try again.");
-      if (!controller.signal.aborted) setResult(scanSchema.parse(data));
+      const results: ScanResult[] = [];
+      for await (const part of documentParts(file, controller.signal, setProgress)) {
+        if (controller.signal.aborted) return;
+        setProgress(`Reading ${part.text ? "section" : "page"} ${part.pages.join("–")} of ${part.total}… Keep this window open.`);
+        const body = new FormData(); body.set("teamId",teamId); body.set("consent","yes");
+        body.set("pages",JSON.stringify(part.pages));
+        part.files.forEach((blob,i) => body.append("file",blob,`page-${part.pages[i]}.jpg`));
+        if (part.text) body.set("text",part.text);
+        const response = await fetch("/api/agreements/scan", { method: "POST", body, signal: controller.signal });
+        const data = await response.json().catch(() => ({error:"Document service interrupted the request. Please try again."}));
+        if (!response.ok) throw new Error(`${data.error || "Scan failed."} No partial agreement was created.`);
+        const parsed=scanSchema.parse(data);
+        for (const item of Object.values(parsed.fields)) {
+          if (part.text) item.page=null; // Word/text sections are not PDF page numbers.
+          else if (item.page !== null && !part.pages.includes(item.page)) {item.page=null; item.uncertain=true;}
+        }
+        results.push(parsed);
+      }
+      if (!controller.signal.aborted) setResult(mergeScans(results));
     } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Scan failed."); }
     finally { if (!controller.signal.aborted) setBusy(false); }
   }
@@ -32,13 +49,14 @@ export default function AgreementScan({ teamId, onDraft }: { teamId: string; onD
     <button type="button" onClick={() => dialog.current?.showModal()}>Upload &amp; scan TA</button>
     <dialog ref={dialog} className={styles.dialog} onCancel={e => { e.preventDefault(); close(); }}>
       <div className={styles.heading}><h2>Upload &amp; scan tenancy</h2><button type="button" onClick={close} aria-label="Close scan">✕</button></div>
-      <p>Read a PDF or scanned JPG/PNG, then review the suggestions before saving. One file, up to 3 MB. For several pages, combine them into one PDF.</p>
+      <p>Upload a PDF, Word document (DOCX), text file or image (JPG, PNG, WebP, BMP). Large PDFs are read automatically in sections; you do not need to compress them. Processing depends on your device and document complexity.</p>
+      <p>For scanned Word documents or other formats, export to PDF. Word imports read text only. Large documents take longer and use more AI credits.</p>
       {!result && <>
-        <label>Tenancy document<input key={file ? "chosen" : "empty"} type="file" accept="application/pdf,image/jpeg,image/png" disabled={busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setConsent(false); setError(""); }} /></label>
+        <label>Tenancy document<input ref={input} type="file" disabled={busy} onChange={e => { setFile(e.target.files?.[0] ?? null); setConsent(false); setError(""); }} /></label>
         {file && <p>{file.name}</p>}
         <label className={styles.check}><input type="checkbox" checked={consent} disabled={busy} onChange={e => setConsent(e.target.checked)} />I am authorised to send this document to OpenRouter and its AI provider for extraction. AI processing may incur charges. The app does not retain the original file.</label>
         <button type="button" className="primary" disabled={!file || !consent || busy} onClick={scan}>{busy ? "Reading document…" : "Read document"}</button>
-        {busy && <p role="status">Reading the document. You can cancel; no agreement has been saved.</p>}
+        {busy && <p role="status">{progress} You can cancel; no agreement has been saved.</p>}
       </>}
       {error && <p role="alert" className="alert error">{error}</p>}
       {result && <>

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scanDraft, scanFields, scanMime, scanSchema } from '../lib/data/scan.ts';
+import { mergeScans, scanDraft, scanFields, scanMime, scanSchema } from '../lib/data/scan.ts';
 const fixture=()=>({fields:Object.fromEntries(Object.keys(scanFields).map(k=>[k,{value:null,evidence:'',page:null,uncertain:true}])),warnings:[]});
 test('scan only prefills supported, evidenced and certain values',()=>{
  const r=fixture();
@@ -12,6 +12,29 @@ test('scan only prefills supported, evidenced and certain values',()=>{
  r.fields.total_square_feet={value:-2,evidence:'2',page:1,uncertain:false};
  r.fields.unit_number={value:'B-01',evidence:'',page:1,uncertain:false};
  assert.deepEqual(scanDraft(scanSchema.parse(r)),{tenant_name:'Example Tenant',monthly_rental:2500,expiry_date:'2029-11-30'});
+});
+
+test('large document merges evidence across pages without overwriting conflicting values',()=>{
+ const first=fixture(),last=fixture();
+ first.fields.tenant_name={value:'Example Tenant',evidence:'Lessee Example Tenant',page:1,uncertain:false};
+ first.fields.monthly_rental={value:2500,evidence:'Monthly rental 2500',page:2,uncertain:false};
+ last.fields.monthly_rental={value:2600,evidence:'Monthly rental 2600',page:48,uncertain:false};
+ last.fields.expiry_date={value:'2029-12-31',evidence:'31 December 2029',page:48,uncertain:false};
+ const result=mergeScans([first,last]);
+ assert.equal(result.fields.monthly_rental.uncertain,true);
+ assert.equal(result.fields.monthly_rental.value,null);
+ assert.equal(result.fields.expiry_date.page,48);
+ assert.deepEqual(scanDraft(result),{tenant_name:'Example Tenant',expiry_date:'2029-12-31'});
+ assert.match(result.warnings[0],/conflicting/);
+ assert.equal(scanSchema.safeParse(result).success,true);
+});
+
+test('uncertain later pages do not erase evidence and every missing field stays blank',()=>{
+ const first=fixture(),last=fixture();
+ first.fields.unit_number={value:'A1',evidence:'Premises A1',page:4,uncertain:false};
+ last.fields.unit_number={value:'A2',evidence:'unclear',page:5,uncertain:true};
+ assert.deepEqual(scanDraft(mergeScans([first,last])),{unit_number:'A1'});
+ assert.deepEqual(scanDraft(mergeScans([fixture()])),{});
 });
 test('model output cannot set IDs, roles or completion status',()=>{
  const r=fixture(); r.fields.role={value:'admin'}; r.fields.id={value:'other-team'}; r.status='completed';
