@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import AgreementPaste from "./agreement-paste";
 import SubmissionChecklist from "./submission-checklist";
@@ -23,6 +23,13 @@ import {
   type Store,
   type Table,
 } from "@/lib/data/domain";
+const agreementSections: Record<string, string> = {
+  tenant_name: "01 · Tenant & property",
+  monthly_rental: "02 · Rental & area",
+  person_in_charge: "03 · Workflow & dates",
+  stamping_submission_date: "04 · Stamping & payment",
+  notes: "05 · Additional notes",
+};
 type Field = {
   key: string;
   title: string;
@@ -300,12 +307,6 @@ export default function Tracker({
           options: options(statuses),
           required: false,
         },
-        {
-          key: "stamping_due_days",
-          title: "Stamping calculation days",
-          type: "number",
-          required: false,
-        },
         { key: "signing_date", title: "Signing date", type: "date" },
         { key: "commencement_date", title: "Commencement date", type: "date" },
         { key: "expiry_date", title: "Expiry date", type: "date" },
@@ -313,6 +314,12 @@ export default function Tracker({
           key: "stamping_submission_date",
           title: "Stamping submission date",
           type: "date",
+        },
+        {
+          key: "stamping_due_days",
+          title: "Stamping calculation days",
+          type: "number",
+          required: false,
         },
         { key: "stamping_fee", title: "Stamping fee (RM)", type: "number" },
         {
@@ -735,7 +742,7 @@ export default function Tracker({
     <div
       className={`shell ${teamId ? "private-workspace" : "demo-workspace"} ${teamRole === "member" ? "member-workspace" : ""}`}
     >
-      <aside inert={!!editor}>
+      <aside inert={!!editor} aria-label="Workspace navigation">
         <a className="brand" href="/">
           ▦{" "}
           <span>
@@ -756,6 +763,7 @@ export default function Tracker({
             <button
               key={s}
               aria-label={s}
+              aria-current={section === s && !current ? "page" : undefined}
               className={section === s && !current ? "active" : ""}
               onClick={() => {
                 setSection(s);
@@ -811,30 +819,30 @@ export default function Tracker({
           </span>
         </div>
         <div className="content">
-          <div className="demo-banner">
+          <div className="demo-banner" hidden={!!teamId}>
             {teamId
               ? "Private team workspace · Only your team members can access these records."
               : "Demo workspace — use sample information only. Changes are shared with everyone."}
           </div>
-          <header>
-            <div>
+          <header className="page-heading">
+            <div className="page-intro">
               <p className="eyebrow">LEASING OPERATIONS</p>
               <h1>
                 {current
                   ? tenantName(current)
                   : section === "Dashboard"
-                    ? "Your agreements, at a glance."
+                    ? "Dashboard"
                     : section}
               </h1>
               <p className="muted">
                 {current
-                  ? `${tenantName(current)} · ${text(find("properties", current.property_id)?.name)}`
+                  ? `${text(find("properties", current.property_id)?.name) || "Property not entered"} · Unit ${text(find("units", current.unit_id)?.unit_number) || "not entered"}`
                   : section === "Actions"
                     ? "Your dashboard agreements appear here automatically. Tick when the tenant has completed submission."
-                    : "Keep every signature, deadline and follow-up on track."}
+                    : section === "Properties" ? "Open a property to manage its units and tenants." : section === "Agreements" ? "Find, review and update your tenancy agreements." : "Your portfolio, deadlines and latest agreements in one place."}
               </p>
             </div>
-            <div className="row-actions">
+            <div className="row-actions page-actions">
               {!current && ["Dashboard", "Agreements"].includes(section) && (
                 <button onClick={exportCSV} disabled={loading || !!error}>
                   Export CSV ↗
@@ -1300,19 +1308,24 @@ export default function Tracker({
             <form onSubmit={submit}>
               {workflowTarget && (
                 <div className="alert workflow-guidance" role="status">
-                  To move this agreement to{" "}
-                  {label(workflowTarget).toLowerCase()}, complete:{" "}
+                  Suggested details for{" "}
+                  {label(workflowTarget).toLowerCase()}, review:{" "}
                   {missingWorkflowDetails(editor.row, workflowTarget)
                     .map(label)
                     .join(", ")}
-                  . Review the details, then save.
+                  . You can save now and add these details later.
                 </div>
               )}
+              {editor.table === "tenancy_agreements" && <p className="form-intro">Fill in what you know. All details are optional and can be updated later.</p>}
               <div className="form-grid">
                 {fields(editor.table).map((f, i) => (
+                  <Fragment key={f.key}>
+                  {editor.table === "tenancy_agreements" && agreementSections[f.key] && (
+                    <h3 className="form-section-title">{agreementSections[f.key]}</h3>
+                  )}
                   <label
                     key={f.key}
-                    className={f.type === "textarea" ? "wide" : ""}
+                    className={f.type === "textarea" || f.key === "tenant_name" ? "wide" : ""}
                   >
                     {f.title}
                     {f.required && " *"}
@@ -1408,6 +1421,7 @@ export default function Tracker({
                       />
                     )}
                   </label>
+                  </Fragment>
                 ))}
                 {editor.table === "tenancy_agreements" && (
                   <p className="calculated wide">

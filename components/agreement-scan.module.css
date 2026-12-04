@@ -12,3 +12,16 @@
 .results small { display:block; margin-top:6px; color:#715777; }
 .pasteText { display:block; width:100%; box-sizing:border-box; margin:12px 0; padding:14px; border:1px solid #e4c5ef; border-radius:14px; resize:vertical; min-height:180px; color:#30213d; background:white; font:inherit; }
 @media(max-width:600px) { .dialog { padding:16px; } .heading h2 { font-size:21px; } }
+
+/* Word paste follows the same workspace spacing and surface treatment. */
+.dialog { background:#fff; border-color:#eae1ef; border-radius:20px; padding:24px; box-shadow:0 24px 80px #24143033; }
+.heading { margin-bottom:16px; }
+.heading h2 { font-size:20px; margin:0; }
+.dialog p { color:#746780; font-size:13px; }
+.dialog button { border-radius:10px; min-height:42px; }
+.results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 20px; }
+.results > div { min-width:0; }
+.results dt { font-size:11px; }
+.results dd { font-size:14px; line-height:1.5; }
+.pasteText { border-radius:10px; border-color:#ded4e7; font-size:14px; line-height:1.6; }
+@media(max-width:600px) { .dialog { padding:18px; max-height:92dvh; } .results { grid-template-columns:1fr; } .pasteText { font-size:16px; } }

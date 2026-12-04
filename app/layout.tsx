@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "./candy.css";
 import "./company-auth.css";
+import "./workspace.css";
 
 export const metadata: Metadata = {
   title: "Tenancy | Agreement Tracker",
