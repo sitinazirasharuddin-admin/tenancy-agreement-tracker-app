@@ -221,3 +221,13 @@ main.workspace-content { max-width:1180px; padding:32px 28px 60px; }
  .workspace-page input, .workspace-page select { font-size:16px; min-height:44px; }
  .company-auth .company-auth-card { padding:24px 20px; }
 }
+
+/* Display preference: uppercase presentation without altering saved values. */
+body, button, input, select, option, textarea, .online-name {
+  text-transform: uppercase;
+}
+/* Credentials retain their exact visual casing, including password reveal. */
+input[type="password"], input[autocomplete="current-password"],
+input[autocomplete="new-password"], input[name="password"] {
+  text-transform: none;
+}
