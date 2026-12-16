@@ -279,3 +279,20 @@ input[autocomplete="new-password"], input[name="password"] {
  .workspace-content > h1 { font-size:29px; }
  .company-auth h1 { font-size:28px; }
 }
+
+.renewals .panel-heading { background:#f9fafc; }
+.renewals small { margin-top:4px; font-size:11px; }
+.renewal-count { padding:6px 12px; border-radius:20px; color:#536981; background:#e9edf3; font-size:12px; font-weight:700; }
+.renewal-count.due { color:#a32f40; background:#fcebed; }
+.renewal-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(175px,22%) auto; gap:18px; align-items:center; padding:16px 20px; font-size:13px; overflow-wrap:anywhere; }
+.renewal-row + .renewal-row, .renewal-note { border-top:1px solid var(--line); }
+.renewal-note { margin:0; padding:14px 20px; color:#59677b; font-size:12px; }
+.shell .renewal-row button { border:1px solid #c7d1de; color:#344963; border-radius:8px; }
+@media(max-width:900px) {
+ .renewal-row { grid-template-columns:minmax(0,1fr) auto; gap:12px; padding:16px; }
+ .renewal-row > div:first-child { grid-column:1/-1; }
+ .shell .renewal-row button { font-size:11px; padding:8px; min-height:44px; }
+ .renewals .panel-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; }
+ .renewal-count { white-space:nowrap; }
+}
+@media(max-width:400px) { .renewal-row { grid-template-columns:1fr; } }

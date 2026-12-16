@@ -1,6 +1,7 @@
 "use client";
 import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
+import RenewalReminders from "./renewal-reminders";
 import AgreementPaste from "./agreement-paste";
 import SubmissionChecklist from "./submission-checklist";
 import PropertyFolders from "./property-folders";
@@ -1092,6 +1093,11 @@ export default function Tracker({
                       </div>
                     ))}
                   </div>
+                  <RenewalReminders
+                    store={store}
+                    tenantName={tenantName}
+                    onEdit={(row) => edit("tenancy_agreements", row)}
+                  />
                   <div className="status-summary">
                     {statuses.map((s) => (
                       <button
