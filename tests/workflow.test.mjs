@@ -51,12 +51,9 @@ import {
   missingWorkflowDetails,
 } from "../lib/data/domain.ts";
 
-test("payment comes before stamping completion in the guided workflow", () => {
-  assert.equal(statuses[statuses.indexOf("stamping_submitted") + 1], "payment_pending");
-  assert.equal(statuses[statuses.indexOf("payment_pending") + 1], "stamping_completed");
-  assert.equal(statuses[statuses.indexOf("stamping_completed") + 1], "completed");
+test("signature request precedes collection and signing", () => {
+  assert.deepEqual(statuses, ["preparation","pending_signing","payment_pending","signed","stamping_submitted","completed"]);
 });
-
 test("guided workflow collects missing details and accepts zero fees and N/A payment", () => {
   assert.deepEqual(missingWorkflowDetails({}, "pending_signing"), []);
   assert.deepEqual(missingWorkflowDetails({}, "signed"), ["signing_date"]);

@@ -306,3 +306,7 @@ input[autocomplete="new-password"], input[name="password"] {
  .shell .lease-flow { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .lease-deadlines { grid-template-columns:1fr; }
 }
+.shell .lease-flow { grid-template-columns:repeat(6,minmax(0,1fr)); }
+.shell .lease-flow [aria-current="step"] b { box-shadow:0 0 0 3px #d4deec; }
+@media(max-width:1100px) { .shell .lease-flow { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:600px) { .shell .lease-flow { grid-template-columns:repeat(2,minmax(0,1fr)); } }

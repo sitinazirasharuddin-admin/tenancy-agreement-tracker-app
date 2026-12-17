@@ -1,12 +1,11 @@
 export const statuses = [
-  "preparation",
-  "pending_signing",
-  "signed",
-  "stamping_submitted",
-  "payment_pending",
-  "stamping_completed",
-  "completed",
+  "preparation", "pending_signing", "payment_pending", "signed",
+  "stamping_submitted", "completed",
 ] as const;
+
+export function displayStatus(status: unknown) {
+  return status === "stamping_completed" ? "stamping_submitted" : String(status ?? "");
+}
 export type Row = {
   id: string;
   [key: string]: string | number | boolean | null;
@@ -56,6 +55,9 @@ export const emptyStore: Store = {
   outstanding_actions: [],
 };
 export function label(value: unknown) {
+  if (value === "pending_signing") return "Pending Signature";
+  if (value === "payment_pending") return "Payment Collection";
+  if (value === "stamping_completed") return "Stamping Completed";
   return String(value ?? "")
     .replaceAll("_", " ")
     .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -176,12 +178,30 @@ export function deadline(ta: Partial<Row>) {
 }
 
 export function milestones(ta: Row) {
-  const complete = ta.status === "completed";
-  const stamped = complete || ta.status === "stamping_completed";
-  return [
-    {title:"Payment", done:["paid","na"].includes(String(ta.payment_status)), action:"Record payment", field:"payment_status"},
-    {title:"Signed date", done:!!ta.signing_date, action:"Enter signed date", field:"signing_date"},
-    {title:"Stamping", done:stamped, action:ta.stamping_submission_date ? "Mark stamping complete" : "Enter submission date", field:"stamping_submission_date"},
-    {title:"Completed", done:complete, action:"Complete agreement", field:"status"},
-  ];
+  const index = statuses.findIndex(s => s === displayStatus(ta.status));
+  return statuses.map((status, i) => ({
+    title: label(status), status, active: i === index,
+    done: status === "payment_pending" ? ["paid","na"].includes(String(ta.payment_status)) : i < index || ta.status === "completed",
+  }));
+}
+
+export function nextStep(ta: Row) {
+  switch (displayStatus(ta.status)) {
+    case "preparation": return {action:"Send for signature", target:"pending_signing"};
+    case "pending_signing": return {action:"Start payment collection", target:"payment_pending"};
+    case "payment_pending":
+      if (!["paid","na"].includes(String(ta.payment_status)))
+        return {action:"Record payment", field:"payment_status"};
+      return ta.signing_date ? {action:"Mark signed", target:"signed"} : {action:"Enter signed date", field:"signing_date"};
+    case "signed":
+      if (!ta.signing_date) return {action:"Enter signed date", field:"signing_date"};
+      return ta.stamping_submission_date ? {action:"Mark stamping submitted", target:"stamping_submitted"} : {action:"Enter submission date", field:"stamping_submission_date"};
+    case "stamping_submitted": return {action:"Complete agreement", target:"completed"};
+  }
+}
+
+export function guidedStatus(row: Partial<Row>, field: string) {
+  if (field === "signing_date" && row.signing_date) return "signed";
+  if (field === "stamping_submission_date" && row.stamping_submission_date) return "stamping_submitted";
+  return row.status;
 }

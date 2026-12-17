@@ -16,7 +16,7 @@ import {
   emptyStore,
   statuses,
   deadline,
-  milestones,
+  milestones, displayStatus, nextStep, guidedStatus,
   today,
   label,
   stampingDue,
@@ -187,7 +187,7 @@ export default function Tracker({
     store.outstanding_actions.filter((a) => a.ta_id === id && !a.completed);
   const current = store.tenancy_agreements.find((t) => t.id === selected);
   const stages = current ? milestones(current) : [];
-  const nextStage = stages.find(stage => !stage.done);
+  const nextStage = current ? nextStep(current) : undefined;
   const limit = stampingDue(current?.signing_date, 30);
   function edit(table: Table, row: Partial<Row> = {}) {
     setWorkflowTarget(null);
@@ -299,7 +299,7 @@ export default function Tracker({
         {
           key: "status",
           title: "Status",
-          options: options(["payment_pending", ...statuses.filter(s => s !== "payment_pending")]),
+          options: options(statuses),
           required: false,
         },
         { key: "signing_date", title: "Signing date", type: "date" },
@@ -393,9 +393,11 @@ export default function Tracker({
       row[f.key] =
         value === "" ? null : f.type === "number" ? Number(value) : value;
     }
-    if (editor.table === "tenancy_agreements" && workflowTarget && row.status === editor.row.status && !["completed","stamping_completed"].includes(text(row.status))) {
-      row.status = row.stamping_submission_date ? "stamping_submitted" : row.signing_date ? "signed" :
-        ["paid","na"].includes(text(row.payment_status)) ? "pending_signing" : "payment_pending";
+    if (editor.table === "tenancy_agreements") {
+      if (editor.row.status === "stamping_completed" && row.status === "stamping_submitted")
+        row.status = editor.row.status;
+      if (workflowTarget && row.status === editor.row.status)
+        row.status = guidedStatus(row, workflowTarget);
     }
     if (
       editor.table === "tenancy_agreements" &&
@@ -433,7 +435,7 @@ export default function Tracker({
   const filtered = store.tenancy_agreements
     .filter(
       (t) =>
-        (!status || t.status === status) &&
+        (!status || displayStatus(t.status) === status) &&
         (!filterProperty || t.property_id === filterProperty) &&
         (!pic || t.person_in_charge === pic) &&
         `${t.ta_reference} ${tenantName(t)} ${find("tenants", t.tenant_id)?.name}`
@@ -919,9 +921,9 @@ export default function Tracker({
                 </div>
                 <div className="workflow lease-flow">
                   {stages.map((step,i) => (
-                    <span key={step.title} className={step.done ? "reached" : ""}>
+                    <span key={step.title} aria-current={step.active ? "step" : undefined} className={step.done || step.active ? "reached" : ""}>
                       <b>{step.done ? "✓" : i+1}</b>{step.title}
-                      <small>{[label(current.payment_status) || "Pending", current.signing_date || "Not signed", step.done ? "Stamped" : current.stamping_submission_date || "Awaiting submission", step.done ? "Completed" : "Pending"][i]}</small>
+                      <small>{[null,null,label(current.payment_status),current.signing_date,current.status === "stamping_completed" ? "Stamped" : current.stamping_submission_date,null][i]}</small>
                     </span>
                   ))}
                 </div>
@@ -930,7 +932,7 @@ export default function Tracker({
                   <div>Submission + {current.stamping_due_days ?? 14} days<strong>{current.stamping_due_date || "Awaiting submission"}</strong></div>
                   <div className={overdue(current) ? "overdue" : ""}>Earlier deadline<strong>{deadline(current) || "Not set"}</strong></div>
                 </div>
-                {!stages[2].done && limit && (
+                {!["completed","stamping_completed"].includes(text(current.status)) && limit && (
                   <p className="partial">
                     {limit < today() ? "30-day limit passed. Check penalty risk immediately." :
                       limit === today() ? "30-day limit is today. Confirm stamping immediately." :
@@ -990,13 +992,11 @@ export default function Tracker({
                 </p>
                 {current.status !== "completed" && nextStage && (
                   <div className="next-step">
-                    <p><strong>Suggested next step</strong><small>{nextStage.title === "Payment" ? "Collect payment and record the amount status as paid or N/A." : nextStage.action}</small></p>
+                    <p><strong>Suggested next step</strong><small>{nextStage.field === "payment_status" ? "Collect payment and record Paid or N/A." : nextStage.target === "completed" ? "Confirm stamping is complete before closing." : nextStage.action}</small></p>
                     <button className="primary" disabled={busy} onClick={() => {
-                      if (nextStage.field === "status") return void transition(current, "completed");
-                      if (nextStage.field === "stamping_submission_date" && current.stamping_submission_date)
-                        return void transition(current, "stamping_completed");
+                      if (nextStage.target) return void transition(current, nextStage.target);
                       edit("tenancy_agreements", current);
-                      setWorkflowTarget(nextStage.field);
+                      setWorkflowTarget(nextStage.field ?? null);
                     }}>{nextStage.action}</button>
                   </div>
                 )}
@@ -1088,7 +1088,7 @@ export default function Tracker({
                         <b>
                           {
                             store.tenancy_agreements.filter(
-                              (t) => t.status === s,
+                              (t) => displayStatus(t.status) === s,
                             ).length
                           }
                         </b>
@@ -1313,7 +1313,7 @@ export default function Tracker({
                         name={f.key}
                         required={f.required}
                         defaultValue={text(
-                          editor.row[f.key] ||
+                          (f.key === "status" ? displayStatus(editor.row.status) : editor.row[f.key]) ||
                             ([
                               "status",
                               "payment_status",
