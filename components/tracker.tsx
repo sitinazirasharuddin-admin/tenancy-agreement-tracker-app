@@ -442,11 +442,15 @@ export default function Tracker({
           .toLowerCase()
           .includes(query.toLowerCase()),
     )
-    .sort((a, b) =>
-      sort === "created_at"
+    .sort((a, b) => {
+      if (section === "Dashboard") {
+        const group = Number(a.status === "completed") - Number(b.status === "completed");
+        if (group) return group;
+      }
+      return sort === "created_at"
         ? text(b.created_at).localeCompare(text(a.created_at))
-        : text(a[sort] || "9999").localeCompare(text(b[sort] || "9999")),
-    );
+        : text(a[sort] || "9999").localeCompare(text(b[sort] || "9999"));
+    });
   function exportCSV() {
     const columns = [
       "ta_reference",
