@@ -15,11 +15,13 @@ import {
 import {
   emptyStore,
   statuses,
+  deadline,
+  milestones,
+  today,
   label,
   stampingDue,
   overdue,
   urgency,
-  missingWorkflowDetails,
   type Row,
   type Store,
   type Table,
@@ -83,14 +85,6 @@ const names: Record<Table, string> = {
   tenants: "Tenant",
   outstanding_actions: "Action",
 };
-const steps = [
-  "Send for Signing",
-  "Mark Signed",
-  "Submit for Stamping",
-  "Mark Stamping Complete",
-  "Await Payment",
-  "Complete Agreement",
-];
 type Props = {
   teamId?: string;
   teamName?: string;
@@ -121,6 +115,7 @@ export default function Tracker({
   const [formError, setFormError] = useState("");
   const [workflowTarget, setWorkflowTarget] = useState<string | null>(null);
   const [property, setProperty] = useState("");
+  const [signed, setSigned] = useState("");
   const [submission, setSubmission] = useState("");
   const [dueDays, setDueDays] = useState("14");
   const [query, setQuery] = useState("");
@@ -191,10 +186,14 @@ export default function Tracker({
   const openActions = (id: unknown) =>
     store.outstanding_actions.filter((a) => a.ta_id === id && !a.completed);
   const current = store.tenancy_agreements.find((t) => t.id === selected);
+  const stages = current ? milestones(current) : [];
+  const nextStage = stages.find(stage => !stage.done);
+  const limit = stampingDue(current?.signing_date, 30);
   function edit(table: Table, row: Partial<Row> = {}) {
     setWorkflowTarget(null);
     setFormError("");
     setProperty(text(row.property_id));
+    setSigned(text(row.signing_date));
     setSubmission(text(row.stamping_submission_date));
     setDueDays(text(row.stamping_due_days ?? 14));
     setEditor({ table, row: table === "tenancy_agreements" ? {
@@ -240,11 +239,6 @@ export default function Tracker({
     }
   }
   async function transition(ta: Row, next: string) {
-    if (missingWorkflowDetails(ta, next).length) {
-      edit("tenancy_agreements", { ...ta, status: next });
-      setWorkflowTarget(next);
-      return;
-    }
     if (
       next === "completed" &&
       !(await confirmAction(
@@ -305,7 +299,7 @@ export default function Tracker({
         {
           key: "status",
           title: "Status",
-          options: options(statuses),
+          options: options(["payment_pending", ...statuses.filter(s => s !== "payment_pending")]),
           required: false,
         },
         { key: "signing_date", title: "Signing date", type: "date" },
@@ -399,6 +393,10 @@ export default function Tracker({
       row[f.key] =
         value === "" ? null : f.type === "number" ? Number(value) : value;
     }
+    if (editor.table === "tenancy_agreements" && workflowTarget && row.status === editor.row.status && !["completed","stamping_completed"].includes(text(row.status))) {
+      row.status = row.stamping_submission_date ? "stamping_submitted" : row.signing_date ? "signed" :
+        ["paid","na"].includes(text(row.payment_status)) ? "pending_signing" : "payment_pending";
+    }
     if (
       editor.table === "tenancy_agreements" &&
       row.status === "completed" &&
@@ -449,7 +447,7 @@ export default function Tracker({
       }
       return sort === "created_at"
         ? text(b.created_at).localeCompare(text(a.created_at))
-        : text(a[sort] || "9999").localeCompare(text(b[sort] || "9999"));
+        : sort === "stamping_due_date" ? (deadline(a) || "9999").localeCompare(deadline(b) || "9999") : text(a[sort] || "9999").localeCompare(text(b[sort] || "9999"));
     });
   function exportCSV() {
     const columns = [
@@ -652,7 +650,7 @@ export default function Tracker({
                 <span className={overdue(ta) ? "overdue" : ""}>
                   {overdue(ta) ? "Overdue · " : "Stamping due: "}
                   <strong className="stamping-due-date">
-                    {text(ta.stamping_due_date || "Not set")}
+                    {text(deadline(ta) || "Not set")}
                   </strong>
                 </span>
                 <span>{openActions(ta.id).length} open actions →</span>
@@ -709,7 +707,7 @@ export default function Tracker({
                   <td>{text(ta.stamping_submission_date || "Not set")}</td>
                   <td className={overdue(ta) ? "overdue" : ""}>
                     <strong className="stamping-due-date">
-                      {text(ta.stamping_due_date || "Not set")}
+                      {text(deadline(ta) || "Not set")}
                     </strong>
                     <small>
                       {overdue(ta)
@@ -919,23 +917,27 @@ export default function Tracker({
                     </button>
                   </div>
                 </div>
-                <div className="workflow">
-                  {statuses.map((s, i) => (
-                    <span
-                      key={s}
-                      className={
-                        statuses.indexOf(
-                          current.status as (typeof statuses)[number],
-                        ) >= i
-                          ? "reached"
-                          : ""
-                      }
-                    >
-                      <b>{i + 1}</b>
-                      {label(s)}
+                <div className="workflow lease-flow">
+                  {stages.map((step,i) => (
+                    <span key={step.title} className={step.done ? "reached" : ""}>
+                      <b>{step.done ? "✓" : i+1}</b>{step.title}
+                      <small>{[label(current.payment_status) || "Pending", current.signing_date || "Not signed", step.done ? "Stamped" : current.stamping_submission_date || "Awaiting submission", step.done ? "Completed" : "Pending"][i]}</small>
                     </span>
                   ))}
                 </div>
+                <div className="lease-deadlines">
+                  <div>30-day stamping limit<strong>{limit || "Enter signed date"}</strong></div>
+                  <div>Submission + {current.stamping_due_days ?? 14} days<strong>{current.stamping_due_date || "Awaiting submission"}</strong></div>
+                  <div className={overdue(current) ? "overdue" : ""}>Earlier deadline<strong>{deadline(current) || "Not set"}</strong></div>
+                </div>
+                {!stages[2].done && limit && (
+                  <p className="partial">
+                    {limit < today() ? "30-day limit passed. Check penalty risk immediately." :
+                      limit === today() ? "30-day limit is today. Confirm stamping immediately." :
+                      "Submit and finish stamping before " + limit + " to avoid penalty risk."}
+                    {current.stamping_due_date && String(current.stamping_due_date) > limit ? " The submission timeline exceeds the 30-day limit." : ""}
+                  </p>
+                )}
                 <div className="detail-grid">
                   {[
                     "person_in_charge",
@@ -976,11 +978,6 @@ export default function Tracker({
                     </div>
                   ))}
                 </div>
-                {!current.stamping_submission_date && (
-                  <p className="partial">
-                    Set stamping submission date to calculate stamping due date.
-                  </p>
-                )}
                 {current.status === "stamping_submitted" &&
                   current.stamping_fee === null && (
                     <p className="partial">
@@ -991,40 +988,16 @@ export default function Tracker({
                 <p className="notes">
                   {text(current.notes || "No notes yet.")}
                 </p>
-                {current.status !== "completed" && (
+                {current.status !== "completed" && nextStage && (
                   <div className="next-step">
-                    <p>
-                      <strong>Suggested next step</strong>
-                      <small>
-                        {steps[
-                          statuses.indexOf(
-                            current.status as (typeof statuses)[number],
-                          )
-                        ] || "Review agreement"}
-                      </small>
-                    </p>
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() =>
-                        void transition(
-                          current,
-                          statuses[
-                            statuses.indexOf(
-                              current.status as (typeof statuses)[number],
-                            ) + 1
-                          ],
-                        )
-                      }
-                    >
-                      {
-                        steps[
-                          statuses.indexOf(
-                            current.status as (typeof statuses)[number],
-                          )
-                        ]
-                      }
-                    </button>
+                    <p><strong>Suggested next step</strong><small>{nextStage.title === "Payment" ? "Collect payment and record the amount status as paid or N/A." : nextStage.action}</small></p>
+                    <button className="primary" disabled={busy} onClick={() => {
+                      if (nextStage.field === "status") return void transition(current, "completed");
+                      if (nextStage.field === "stamping_submission_date" && current.stamping_submission_date)
+                        return void transition(current, "stamping_completed");
+                      edit("tenancy_agreements", current);
+                      setWorkflowTarget(nextStage.field);
+                    }}>{nextStage.action}</button>
                   </div>
                 )}
               </section>
@@ -1318,12 +1291,7 @@ export default function Tracker({
             <form onSubmit={submit}>
               {workflowTarget && (
                 <div className="alert workflow-guidance" role="status">
-                  Suggested details for{" "}
-                  {label(workflowTarget).toLowerCase()}, review:{" "}
-                  {missingWorkflowDetails(editor.row, workflowTarget)
-                    .map(label)
-                    .join(", ")}
-                  . You can save now and add these details later.
+                  Update {label(workflowTarget)}. You can save incomplete details and return later.
                 </div>
               )}
               {editor.table === "tenancy_agreements" && <p className="form-intro">Fill in what you know. All details are optional and can be updated later.</p>}
@@ -1341,17 +1309,9 @@ export default function Tracker({
                     {f.required && " *"}
                     {f.options ? (
                       <select
+                        autoFocus={workflowTarget === f.key}
                         name={f.key}
-                        required={
-                          f.required ||
-                          !!(editor.table !== "tenancy_agreements" &&
-                            workflowTarget &&
-                            missingWorkflowDetails(
-                              editor.row,
-                              workflowTarget,
-                            ).includes(f.key)
-                          )
-                        }
+                        required={f.required}
                         defaultValue={text(
                           editor.row[f.key] ||
                             ([
@@ -1386,27 +1346,10 @@ export default function Tracker({
                       />
                     ) : (
                       <input
-                        autoFocus={
-                          workflowTarget
-                            ? f.key ===
-                              missingWorkflowDetails(
-                                editor.row,
-                                workflowTarget,
-                              )[0]
-                            : i === 0
-                        }
+                        autoFocus={workflowTarget ? f.key === workflowTarget : i === 0}
                         name={f.key}
                         type={f.type || "text"}
-                        required={
-                          f.required ||
-                          !!(editor.table !== "tenancy_agreements" &&
-                            workflowTarget &&
-                            missingWorkflowDetails(
-                              editor.row,
-                              workflowTarget,
-                            ).includes(f.key)
-                          )
-                        }
+                        required={f.required}
                         defaultValue={text(
                           f.key === "stamping_due_days"
                             ? (editor.row[f.key] ?? 14)
@@ -1422,7 +1365,7 @@ export default function Tracker({
                         }
                         min={f.type === "number" ? "0" : undefined}
                         onChange={
-                          f.key === "stamping_submission_date"
+                          f.key === "signing_date" ? (e) => setSigned(e.target.value) : f.key === "stamping_submission_date"
                             ? (e) => setSubmission(e.target.value)
                             : f.key === "stamping_due_days"
                               ? (e) => setDueDays(e.target.value)
@@ -1435,6 +1378,7 @@ export default function Tracker({
                 ))}
                 {editor.table === "tenancy_agreements" && (
                   <p className="calculated wide">
+                    Signed date + 30 days: <strong>{stampingDue(signed,30) || "Enter signed date"}</strong><br/>
                     Stamping due date:{" "}
                     <strong>
                       {Number.isInteger(Number(dueDays)) &&
@@ -1445,6 +1389,7 @@ export default function Tracker({
                         : "Enter valid calculation days"}
                     </strong>{" "}
                     <small>
+                      {signed && submission && Number.isInteger(Number(dueDays)) && Number(dueDays)>=0 && Number(dueDays)<=3650 && String(stampingDue(submission,dueDays || 14)) > String(stampingDue(signed,30)) && <strong className="overdue">30-day limit comes first. </strong>}
                       Automatically calculated: stamping submission date +{" "}
                       {dueDays || "14"} calendar days. Change Stamping
                       calculation days for this agreement.

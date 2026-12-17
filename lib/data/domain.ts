@@ -89,8 +89,8 @@ export function stampingDue(submission: unknown, days: unknown = 14) {
 }
 export function overdue(ta: Row, date = today()) {
   return (
-    !!ta.stamping_due_date &&
-    String(ta.stamping_due_date) < date &&
+    !!deadline(ta) &&
+    String(deadline(ta)) < date &&
     !["stamping_completed", "completed"].includes(
       String(ta.status),
     )
@@ -165,4 +165,23 @@ export function agreementDefaults(input: Partial<Row>): Partial<Row> {
     payment_status: input.payment_status || "pending",
     stamping_due_days: input.stamping_due_days ?? 14,
   };
+}
+
+export function deadline(ta: Partial<Row>) {
+  const limit = stampingDue(ta.signing_date, 30);
+  const followUp = ta.stamping_submission_date
+    ? stampingDue(ta.stamping_submission_date, ta.stamping_due_days ?? 14)
+    : ta.stamping_due_date ? String(ta.stamping_due_date) : null;
+  return limit && followUp ? (limit < followUp ? limit : followUp) : limit || followUp;
+}
+
+export function milestones(ta: Row) {
+  const complete = ta.status === "completed";
+  const stamped = complete || ta.status === "stamping_completed";
+  return [
+    {title:"Payment", done:["paid","na"].includes(String(ta.payment_status)), action:"Record payment", field:"payment_status"},
+    {title:"Signed date", done:!!ta.signing_date, action:"Enter signed date", field:"signing_date"},
+    {title:"Stamping", done:stamped, action:ta.stamping_submission_date ? "Mark stamping complete" : "Enter submission date", field:"stamping_submission_date"},
+    {title:"Completed", done:complete, action:"Complete agreement", field:"status"},
+  ];
 }
